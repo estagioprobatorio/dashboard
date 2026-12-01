@@ -2,7 +2,12 @@ import React, { useState, useMemo, useEffect } from 'react';
 import DossieCursistaModal from './DossieCursistaModal';
 import FormularioInserirObservacao from './FormularioInserirObservacao';
 import ExplicacaoAdequacaoAdmin from './ExplicacaoAdequacaoAdmin';
-import { carregarObservacoes2024 } from '../utils/observacoes2024Service';
+import {
+  carregarObservacoes2024,
+  normalizeNameCanonical,
+  normalizeNameNoPrep,
+  tokensMatchWithAbbrev
+} from '../utils/observacoes2024Service';
 import { normalizeComponente } from './ObservacoesOverview';
 import { formatDatePtBr, parseDateToTimestamp } from '../utils/dateUtils';
 import { parseScore, gerarResumoRedeEstatistico } from '../utils/aiPedagogicalService';
@@ -78,10 +83,38 @@ export default function AcompanhamentoObservacoesCards({
     return () => { mounted = false; };
   }, []);
 
-  // Agrupamento indexado das observações por cursista (por e-mail e por nome normalizado)
-  const { obsMapByEmail, obsMapByName } = useMemo(() => {
+  // Agrupamento indexado das observações por cursista (por e-mail, nome canônico, sem preposição e abreviações)
+  const { obsMapByEmail, obsMapByName, obsMapByNoPrep, obsByFirstName, totalBaseBruta } = useMemo(() => {
     const mapEmail = new Map();
     const mapName = new Map();
+    const mapNoPrep = new Map();
+    const mapFirst = new Map();
+    const baseIds = new Set();
+
+    const indexarObs = (obs, email, nome) => {
+      const uid = obs.id_origem || obs.id || `${email}_${nome}_${obs.carimbo || obs.data_pratica || ''}`;
+      baseIds.add(uid);
+
+      if (email) {
+        if (!mapEmail.has(email)) mapEmail.set(email, []);
+        mapEmail.get(email).push(obs);
+      }
+      const canon = normalizeNameCanonical(nome || '');
+      const noPrep = normalizeNameNoPrep(nome || '');
+      if (canon) {
+        if (!mapName.has(canon)) mapName.set(canon, []);
+        mapName.get(canon).push(obs);
+      }
+      if (noPrep) {
+        if (!mapNoPrep.has(noPrep)) mapNoPrep.set(noPrep, []);
+        mapNoPrep.get(noPrep).push(obs);
+        const toks = noPrep.split(' ').filter(Boolean);
+        if (toks.length >= 2) {
+          if (!mapFirst.has(toks[0])) mapFirst.set(toks[0], []);
+          mapFirst.get(toks[0]).push({ obs, tokens: toks, noPrep, canon });
+        }
+      }
+    };
 
     // 1. Observações vigentes de 2026 com saneamento dinâmico
     observacoes.forEach(obs => {
@@ -94,34 +127,23 @@ export default function AcompanhamentoObservacoesCards({
       }
       email = email.replace(/^[-:\s]+/, '');
       nome = nome.replace(/^[-:\s]+/, '');
-      const nomeNorm = normalizeString(nome || '');
-
-      if (email) {
-        if (!mapEmail.has(email)) mapEmail.set(email, []);
-        mapEmail.get(email).push(obs);
-      }
-      if (nomeNorm) {
-        if (!mapName.has(nomeNorm)) mapName.set(nomeNorm, []);
-        mapName.get(nomeNorm).push(obs);
-      }
+      indexarObs(obs, email, nome);
     });
 
-    // 2. Histórico de 2024
+    // 2. Base histórica fixa (2024, 2025 e 1º Semestre 2026)
     obs2024List.forEach(obs => {
       const email = (obs.email_cursista || '').trim().toLowerCase();
-      const nomeNorm = obs.nome_norm || normalizeString(obs.nome_cursista || '');
-
-      if (email) {
-        if (!mapEmail.has(email)) mapEmail.set(email, []);
-        mapEmail.get(email).push(obs);
-      }
-      if (nomeNorm) {
-        if (!mapName.has(nomeNorm)) mapName.set(nomeNorm, []);
-        mapName.get(nomeNorm).push(obs);
-      }
+      const nome = obs.nome_cursista || obs.nome_norm || '';
+      indexarObs(obs, email, nome);
     });
 
-    return { obsMapByEmail: mapEmail, obsMapByName: mapName };
+    return {
+      obsMapByEmail: mapEmail,
+      obsMapByName: mapName,
+      obsMapByNoPrep: mapNoPrep,
+      obsByFirstName: mapFirst,
+      totalBaseBruta: baseIds.size
+    };
   }, [observacoes, obs2024List]);
 
   // Lista enriquecida de Cursistas com suas trajetórias pedagógicas e deltas de evolução
@@ -129,16 +151,44 @@ export default function AcompanhamentoObservacoesCards({
     // Processar cursistas por vínculo (permite que o mesmo CGM com múltiplos vínculos, ex: turmas ou componentes distintos, apareça normalmente)
     const cursistasProcessados = new Map();
 
-    // Identificar quantas turmas/vínculos cada pessoa possui
+    // Índice de nomes ativos por primeiro nome para validação de abreviações sem ambiguidade
+    const activeTokensByFirst = new Map();
     const vinculosPorPessoa = new Map();
     cursistas.forEach(c => {
       const cgm = String(c.cgm || '').trim();
       const email = (c['e-mail'] || c.email || c.email_cursista || '').trim().toLowerCase();
-      const nomeNorm = normalizeString(c.nome_cursista || c.nome || '');
+      const nome = c.nome_cursista || c.nome || '';
+      const nomeNorm = normalizeString(nome);
       const pKey = cgm || email || nomeNorm;
       if (pKey) {
         vinculosPorPessoa.set(pKey, (vinculosPorPessoa.get(pKey) || 0) + 1);
       }
+      const np = normalizeNameNoPrep(nome);
+      if (np) {
+        const toks = np.split(' ').filter(Boolean);
+        if (toks.length >= 2) {
+          if (!activeTokensByFirst.has(toks[0])) activeTokensByFirst.set(toks[0], new Set());
+          activeTokensByFirst.get(toks[0]).add(np);
+        }
+      }
+    });
+
+    // Pré-computa mapeamento unívoco de nomes abreviados -> nomeNoPrep do cursista ativo
+    const abbrevMatchedByCursistaNoPrep = new Map();
+    obsByFirstName.forEach((obsEntries, firstName) => {
+      const activeCands = activeTokensByFirst.get(firstName);
+      if (!activeCands || activeCands.size === 0) return;
+      const activeArr = Array.from(activeCands).map(np => ({ np, toks: np.split(' ') }));
+
+      obsEntries.forEach(entry => {
+        if (obsMapByNoPrep.has(entry.noPrep) && activeCands.has(entry.noPrep)) return;
+        const matchingActive = activeArr.filter(a => tokensMatchWithAbbrev(entry.tokens, a.toks));
+        if (matchingActive.length === 1) {
+          const targetNp = matchingActive[0].np;
+          if (!abbrevMatchedByCursistaNoPrep.has(targetNp)) abbrevMatchedByCursistaNoPrep.set(targetNp, []);
+          abbrevMatchedByCursistaNoPrep.get(targetNp).push(entry.obs);
+        }
+      });
     });
 
     cursistas.forEach(c => {
@@ -146,6 +196,8 @@ export default function AcompanhamentoObservacoesCards({
       const cgm = String(c.cgm || '').trim();
       const nome = c.nome_cursista || c.nome || '';
       const nomeNorm = normalizeString(nome);
+      const nomeCanon = normalizeNameCanonical(nome);
+      const nomeNoPrep = normalizeNameNoPrep(nome);
       const turma = (c.turmas || c.turma || '').trim();
       const componente = (c.componente || c.componente_conc || '').trim();
 
@@ -157,14 +209,29 @@ export default function AcompanhamentoObservacoesCards({
 
       if (!chaveUnica || cursistasProcessados.has(chaveUnica)) return;
 
-      // Busca observações associadas a esta pessoa por e-mail e nome normalizado
+      // Busca observações associadas a esta pessoa por e-mail, nome canônico, sem preposição e abreviações unívocas
       const obsEncontradas = new Map();
+      const semChaveDuplicada = new Set();
+      const addObsUnica = (o) => {
+        const k = o.id_origem || o.id || `${o.carimbo}_${o.semestre}_${o.data_feedback}`;
+        const semKey = `${String(o.data_pratica || o.data_observacao || '').slice(0, 10)}|${normalizeNameCanonical(o.tema || '')}|${normalizeNameCanonical(o.nome_formador || '')}`;
+        if (!obsEncontradas.has(k) && (!o.data_pratica || !semChaveDuplicada.has(semKey))) {
+          obsEncontradas.set(k, o);
+          if (o.data_pratica) semChaveDuplicada.add(semKey);
+        }
+      };
 
       if (email && obsMapByEmail.has(email)) {
-        obsMapByEmail.get(email).forEach(o => obsEncontradas.set(o.id || `${o.carimbo}_${o.semestre}_${o.data_feedback}`, o));
+        obsMapByEmail.get(email).forEach(addObsUnica);
       }
-      if (nomeNorm && obsMapByName.has(nomeNorm)) {
-        obsMapByName.get(nomeNorm).forEach(o => obsEncontradas.set(o.id || `${o.carimbo}_${o.semestre}_${o.data_feedback}`, o));
+      if (nomeCanon && obsMapByName.has(nomeCanon)) {
+        obsMapByName.get(nomeCanon).forEach(addObsUnica);
+      }
+      if (nomeNoPrep && obsMapByNoPrep.has(nomeNoPrep)) {
+        obsMapByNoPrep.get(nomeNoPrep).forEach(addObsUnica);
+      }
+      if (nomeNoPrep && abbrevMatchedByCursistaNoPrep.has(nomeNoPrep)) {
+        abbrevMatchedByCursistaNoPrep.get(nomeNoPrep).forEach(addObsUnica);
       }
 
       const todasObsPessoa = Array.from(obsEncontradas.values());
@@ -288,7 +355,7 @@ export default function AcompanhamentoObservacoesCards({
     });
 
     return Array.from(cursistasProcessados.values());
-  }, [cursistas, obsMapByEmail, obsMapByName]);
+  }, [cursistas, obsMapByEmail, obsMapByName, obsMapByNoPrep, obsByFirstName]);
 
   // Lista de componentes únicos para o select
   const componentesDisponiveis = useMemo(() => {
@@ -477,7 +544,7 @@ export default function AcompanhamentoObservacoesCards({
             {metricasGerais.totalObsConsolidadas.toLocaleString('pt-BR')}
           </div>
           <div style={{ fontSize: '0.75rem', color: '#64748b' }}>
-            Atribuídas aos professores ativos (2024-2026)
+            Atribuídas aos ativos (de {totalBaseBruta.toLocaleString('pt-BR')} na base 2024–2026)
           </div>
         </div>
       </div>

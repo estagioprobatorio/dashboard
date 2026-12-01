@@ -20,6 +20,41 @@ function normalizeName(str) {
     .replace(/\s+/g, ' ');
 }
 
+export function normalizeNameCanonical(str) {
+  if (!str) return '';
+  return normalizeName(str)
+    .replace(/[^A-Z0-9\s]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+export function normalizeNameNoPrep(str) {
+  return normalizeNameCanonical(str)
+    .replace(/\b(DA|DE|DO|DAS|DOS|E)\b/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+export function tokensMatchWithAbbrev(obsTokens, fullTokens) {
+  if (!obsTokens || !fullTokens || obsTokens.length < 2 || fullTokens.length < 2) return false;
+  if (obsTokens[0] !== fullTokens[0]) return false;
+  let j = 0;
+  for (let i = 0; i < obsTokens.length; i++) {
+    const ot = obsTokens[i];
+    let found = false;
+    while (j < fullTokens.length) {
+      const ft = fullTokens[j];
+      j++;
+      if (ot === ft || (ot.length === 1 && ft.startsWith(ot))) {
+        found = true;
+        break;
+      }
+    }
+    if (!found) return false;
+  }
+  return true;
+}
+
 // Expressões regulares calibradas e validadas estatisticamente (espelhando testes-estagio-main/src/process_csv.py)
 const RE_SUPERA_QUALITATIVO = /protagonis|autonom|autoria|monitoria|monitor|investig|pesquis|criaram|produziram|construiram|elaboraram|boa pratica|boas praticas|excelencia|destaque|supera|inovad|lideran|engajamento total|participacao ativa de todos|debate rico|colaborac/i;
 const RE_ATENCAO_FORTE = /nao realizou|ausencia de|sem planejamento|desconhec|nao utilizou|nao houve|dificuldade grave|dispersao generalizada|indisciplina sem intervencao/i;
@@ -372,7 +407,9 @@ export async function getObservacoes2024PorCursista(cursista) {
 
   const emailCursista = (cursista.email || cursista.email_cursista || cursista['e-mail'] || '').trim().toLowerCase();
   const cgmCursista = String(cursista.cgm || '').trim();
-  const nomeNorm = normalizeName(cursista.nome || cursista.nome_cursista || '');
+  const nomeCanon = normalizeNameCanonical(cursista.nome || cursista.nome_cursista || '');
+  const nomeNoPrep = normalizeNameNoPrep(cursista.nome || cursista.nome_cursista || '');
+  const fullTokens = nomeNoPrep ? nomeNoPrep.split(' ').filter(Boolean) : [];
 
   return todas.filter(obs => {
     if (emailCursista && obs.email_cursista && obs.email_cursista === emailCursista) {
@@ -381,8 +418,19 @@ export async function getObservacoes2024PorCursista(cursista) {
     if (cgmCursista && obs.cgm && String(obs.cgm).trim() === cgmCursista) {
       return true;
     }
-    if (nomeNorm && obs.nome_norm && obs.nome_norm === nomeNorm) {
+    const obsCanon = obs.nome_canon || normalizeNameCanonical(obs.nome_norm || obs.nome_cursista || '');
+    if (nomeCanon && obsCanon && obsCanon === nomeCanon) {
       return true;
+    }
+    const obsNoPrep = obs.nome_noprep || normalizeNameNoPrep(obs.nome_cursista || '');
+    if (nomeNoPrep && obsNoPrep && obsNoPrep === nomeNoPrep) {
+      return true;
+    }
+    if (fullTokens.length >= 2 && obsNoPrep) {
+      const obsTokens = obsNoPrep.split(' ').filter(Boolean);
+      if (obsTokens.length >= 2 && obsTokens[0] === fullTokens[0] && obsTokens[obsTokens.length - 1] === fullTokens[fullTokens.length - 1]) {
+        if (tokensMatchWithAbbrev(obsTokens, fullTokens)) return true;
+      }
     }
     return false;
   });
