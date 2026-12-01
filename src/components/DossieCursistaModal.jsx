@@ -73,12 +73,17 @@ export default function DossieCursistaModal({
     });
   }, [observacoes, cursistaEmail, cursistaNomeNorm, cursistaCgm]);
 
-  // Todas as observações mescladas (2026 + histórico de 2024/2025), sem duplicidades
+  // Todas as observações mescladas (2026 + histórico fixo 2024/2025/2026-1Sem), sem duplicidades
   const todasObservacoesDoCursista = useMemo(() => {
     const map = new Map();
+    const semChaveDuplicada = new Set();
     [...observacoesAtuais2026, ...obs2024].forEach((o, idx) => {
       const k = o.id_origem || o.id || `${o.carimbo}_${o.data_pratica}_${idx}`;
-      if (!map.has(k)) map.set(k, o);
+      const semanticKey = `${String(o.data_pratica || o.data_observacao || '').slice(0, 10)}|${normalizeString(o.tema || '')}|${normalizeString(o.nome_formador || '')}`;
+      if (!map.has(k) && (!o.data_pratica || !semChaveDuplicada.has(semanticKey))) {
+        map.set(k, o);
+        if (o.data_pratica) semChaveDuplicada.add(semanticKey);
+      }
     });
     return Array.from(map.values()).sort((a, b) => getObsTimestamp(b) - getObsTimestamp(a));
   }, [observacoesAtuais2026, obs2024]);
@@ -314,11 +319,14 @@ export default function DossieCursistaModal({
                   <span style={{ color: '#0284c7' }}>⏳ Buscando base histórica...</span>
                 ) : obs2024.length > 0 ? (
                   <span>
-                    Histórico: <b>{obs2024.filter(o => String(o.ciclo_historico || o.ano_letivo || '').includes('2024')).length} em 2024</b>
-                    {obs2024.some(o => String(o.ciclo_historico || o.ano_letivo || '').includes('2025')) && (
-                      <> • <b>{obs2024.filter(o => String(o.ciclo_historico || o.ano_letivo || '').includes('2025')).length} em 2025</b></>
+                    Histórico: <b>{todasObservacoesDoCursista.filter(o => String(o.ciclo_historico || o.ano_letivo || '').includes('2024')).length} em 2024</b>
+                    {todasObservacoesDoCursista.some(o => String(o.ciclo_historico || o.ano_letivo || '').includes('2025')) && (
+                      <> • <b>{todasObservacoesDoCursista.filter(o => String(o.ciclo_historico || o.ano_letivo || '').includes('2025')).length} em 2025</b></>
                     )}
-                    {' • '}<b>{observacoesAtuais2026.length} em 2026</b>
+                    {' • '}<b>{todasObservacoesDoCursista.filter(o => {
+                      const c = String(o.ciclo_historico || o.ano_letivo || '');
+                      return c.includes('2026') || (!c.includes('2024') && !c.includes('2025'));
+                    }).length} em 2026</b>
                   </span>
                 ) : (
                   <span>Ciclo Formativo 2026</span>

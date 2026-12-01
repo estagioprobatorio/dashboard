@@ -141,23 +141,26 @@ function expandirItem2024(item) {
     id: item.id,
     id_origem: item.id,
     ano_letivo: '2024',
-    ano_formativo: '1º ANO (2024)',
+    ano_formativo: item.af || '1º ANO (2024)',
     ciclo_historico: '2024',
     semestre: 'Histórico 2024 (1º Ano)',
-    carimbo: item.dp || item.do || item.df || '2024',
+    carimbo: item.dp || item.do || item.df || item.ca || '2024',
     nome_cursista: item.nc,
     nome_norm: item.nk || normalizeName(item.nc),
     email_cursista: (item.ec || '').trim().toLowerCase(),
     nome_formador: item.nf,
     email_formador: item.ef,
+    modalidade: item.md || 'Docentes',
     componente: item.cp,
     tema: item.tm || 'Metodologias e Gestão de Sala (1º Ano 2024)',
+    proposta_pedagogica: item.pr || '',
     is_realizada: Boolean(item.ir),
     observacao_realizada: item.ir ? 'Sim' : 'Não Realizada',
     data_pratica: item.dp,
     data_observacao: item.do,
     data_feedback: item.df,
     modalidade_feedback: item.mf,
+    link_planejamento: item.lpl || '',
     link_gravacao_pratica: item.lp,
     link_gravacao_feedback: item.lf,
     evidencias_pratica: item.ev,
@@ -201,8 +204,8 @@ function expandirItem2025(item) {
     ? `Adequação PDP 2025 (${item.te || 'Tema I'} - Referência Docente 4): cumpriu os 2 requisitos-chave da Rubrica 2026 (${item.qpr || 6}/7 ações do checklist) + evidências qualitativas de protagonismo/autoria nos Pontos Fortes, alcançando Nível 4 (Supera).`
     : `Adequação PDP 2025 (${item.te || 'Tema I'} - Referência Docente 4): checklist de ${item.qpr || 5}/7 ações e relato do formador agrupados nos 2 requisitos da Rubrica 2026 (Articulação Curricular + Uso Ativo de Recursos Digitais), consolidando ${item.npr || 'Atende integralmente'}.`;
 
-  // Combina Pontos Fortes e Pontos de Melhoria para exibição rica no dossiê
-  const evidenciasCombinadas = [
+  // Combina Pontos Fortes e Pontos de Melhoria ou Evidências unificadas para exibição rica no dossiê
+  const evidenciasCombinadas = item.ev || [
     item.pf ? `✅ Pontos Fortes: ${item.pf}` : '',
     item.pm ? `🔧 Pontos de Melhoria: ${item.pm}` : '',
     item.rf ? `💭 Reflexões: ${item.rf}` : ''
@@ -224,35 +227,81 @@ function expandirItem2025(item) {
     email_formador: item.ef,
     modalidade: item.md || 'Docentes',
     componente: item.cp,
-    tema: `${item.tm || 'Referência Docente 4 - Ferramentas Educacionais'} (${item.te || 'Tema I'})`,
-    proposta_pedagogica: item.te === 'Tema II'
+    tema: item.tm || `Referência Docente 4 - Ferramentas Educacionais (${item.te || 'Tema I'})`,
+    proposta_pedagogica: item.pr || (item.te === 'Tema II'
       ? 'Tema II - Recursos Digitais na Prática Pedagógica'
-      : 'Tema I - Uso de Plataformas Educacionais',
+      : 'Tema I - Uso de Plataformas Educacionais'),
     is_realizada: Boolean(item.ir),
     observacao_realizada: item.ir ? 'Sim' : 'Não Realizada',
     data_pratica: item.dp,
     data_observacao: item.do,
     data_feedback: item.df,
     modalidade_feedback: item.mf,
+    link_planejamento: item.lpl || '',
     link_gravacao_pratica: item.lp,
     link_gravacao_feedback: item.lf,
-    link_pdp: item.lpdp,
+    link_pdp: item.lpdp || item.lpl || '',
     evidencias_pratica: evidenciasCombinadas || item.cpr,
     evidencias_planejamento: item.cpl,
     questionamentos_propositivos: item.qp,
-    proposicoes_sugestoes: item.cb,
+    proposicoes_sugestoes: item.ps || item.cb,
     escala_boas_praticas: item.bp,
     nivel_planejamento: nivelPlanFormatado,
     nivel_pratica: nivelPratFormatado,
-    nivel_planejamento_original: descOriginalPlan,
-    nivel_pratica_original: descOriginalPrat,
+    nivel_planejamento_original: item.npl || descOriginalPlan,
+    nivel_pratica_original: item.npr || descOriginalPrat,
     foi_calibrado_rubrica_2026: true,
-    justificativa_rubrica_2026: justificativa2025
+    justificativa_rubrica_2026: justificativa2025,
+    justificativa_nao_realizada: item.jn || ''
   };
 }
 
 /**
- * Carrega os arquivos estáticos /observacoes_2024.json e /observacoes_2025.json
+ * Formata um item fixo do 1º Semestre de 2026 (extraído da base consolidada 2024/2025/2026)
+ */
+function expandirItem2026_1sem(item) {
+  return {
+    id: item.id,
+    id_origem: item.id,
+    ano_letivo: '2026',
+    ano_formativo: item.af || '2026',
+    ciclo_historico: '2026_1SEM',
+    semestre: '1º Semestre/2026',
+    carimbo: item.dp || item.do || item.df || item.ca || '2026',
+    nome_cursista: item.nc,
+    nome_norm: item.nk || normalizeName(item.nc),
+    email_cursista: (item.ec || '').trim().toLowerCase(),
+    cgm: item.cgm || '',
+    nome_formador: item.nf,
+    email_formador: item.ef,
+    modalidade: item.md || 'Docentes',
+    componente: item.cp,
+    tema: item.tm || 'Observação da Prática (1º Semestre/2026)',
+    proposta_pedagogica: item.pr || '',
+    is_realizada: Boolean(item.ir),
+    observacao_realizada: item.ir ? 'Sim' : 'Não Realizada',
+    data_pratica: item.dp,
+    data_observacao: item.do,
+    data_feedback: item.df,
+    modalidade_feedback: item.mf,
+    link_planejamento: item.lpl || '',
+    link_pdp: item.lpl || '',
+    link_gravacao_pratica: item.lp,
+    link_gravacao_feedback: item.lf,
+    evidencias_pratica: item.ev,
+    questionamentos_propositivos: item.qp,
+    proposicoes_sugestoes: item.ps,
+    nivel_planejamento: item.npl || '',
+    nivel_pratica: item.npr || '',
+    criterio1_nivel: item.npr || '',
+    criterio2_nivel: item.npr2 || '',
+    justificativa_nao_realizada: item.jn || ''
+  };
+}
+
+/**
+ * Carrega os arquivos estáticos /observacoes_2024.json, /observacoes_2025.json,
+ * /observacoes_2025_2.json e /observacoes_2026_1sem.json
  * de forma assíncrona com cache em memória (sem chamadas ao Google Sheets).
  */
 export async function carregarObservacoes2024() {
@@ -266,13 +315,16 @@ export async function carregarObservacoes2024() {
 
   carregarPromise = (async () => {
     try {
-      const [res2024, res2025] = await Promise.all([
+      const [res2024, res2025_1, res2025_2, res2026_1] = await Promise.all([
         fetch('/observacoes_2024.json').catch(() => null),
-        fetch('/observacoes_2025.json').catch(() => null)
+        fetch('/observacoes_2025.json').catch(() => null),
+        fetch('/observacoes_2025_2.json').catch(() => null),
+        fetch('/observacoes_2026_1sem.json').catch(() => null)
       ]);
 
       let lista2024 = [];
       let lista2025 = [];
+      let lista2026 = [];
 
       if (res2024 && res2024.ok) {
         const data2024 = await res2024.json();
@@ -281,18 +333,27 @@ export async function carregarObservacoes2024() {
         }
       }
 
-      if (res2025 && res2025.ok) {
-        const data2025 = await res2025.json();
-        if (Array.isArray(data2025)) {
-          lista2025 = data2025.map(expandirItem2025);
+      for (const r25 of [res2025_1, res2025_2]) {
+        if (r25 && r25.ok) {
+          const data2025 = await r25.json();
+          if (Array.isArray(data2025)) {
+            lista2025.push(...data2025.map(expandirItem2025));
+          }
         }
       }
 
-      const consolidado = [...lista2024, ...lista2025];
+      if (res2026_1 && res2026_1.ok) {
+        const data2026 = await res2026_1.json();
+        if (Array.isArray(data2026)) {
+          lista2026 = data2026.map(expandirItem2026_1sem);
+        }
+      }
+
+      const consolidado = [...lista2024, ...lista2025, ...lista2026];
       historicoCache = consolidado;
       return consolidado;
     } catch (err) {
-      console.warn('Erro ao carregar histórico 2024/2025:', err);
+      console.warn('Erro ao carregar histórico 2024/2025/2026-1Sem:', err);
       return [];
     } finally {
       carregarPromise = null;
