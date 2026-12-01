@@ -82,6 +82,7 @@ function onOpen() {
       .addItem('📋 Sincronizar Observações da Prática (Todas)', 'sincronizarObservacoesPraticaMenu')
       .addItem('🕵️ Sincronizar Observações do Tutor', 'sincronizarObservacoesTutorMenu')
       .addItem('🔀 Sincronizar Movimentações', 'sincronizarAbaMovimentacoesMenu')
+      .addItem('🔢 Preencher Contagem (observacoes_cursista)', 'atualizarColunaObservacoesCursistaMenu')
       .addSeparator()
       .addItem('🔍 Consultar Cadastro no SIGEP (CPF)', 'menuDialogoBuscarSigep')
       .addItem('🚪 Registrar Exoneração de Servidor', 'menuRegistrarExoneracao')
@@ -292,6 +293,102 @@ function sincronizarAbaMovimentacoesMenu() {
   SpreadsheetApp.getActiveSpreadsheet().toast('Sincronizando Movimentações e Trocas...', 'TiDB Serverless', 6);
   var res = sincronizarAbasMovimentacoesParaTiDB();
   SpreadsheetApp.getUi().alert('Movimentações de Turma', '✓ Sincronização concluída!\n\nTotal de movimentações enviadas: ' + (res.total || 0), SpreadsheetApp.getUi().ButtonSet.OK);
+}
+
+/**
+ * Preenche automaticamente a coluna 'observacoes_cursista' na aba DADOS
+ * somando o histórico consolidado (2024, 2025, 1º Sem/2026) + 2º Semestre/2026 (TiDB).
+ */
+function atualizarColunaObservacoesCursistaMenu() {
+  var ui = SpreadsheetApp.getUi();
+  try {
+    var ss = obterPlanilhaMestra();
+    var aba = ss.getSheetByName("DADOS");
+    if (!aba) {
+      ui.alert("Aba DADOS não encontrada.");
+      return;
+    }
+    ss.toast('Buscando contagem consolidada (2024–2026)...', 'Contagem de Observações', 10);
+
+    var baseUrl = VERCEL_APP_URL.replace(/\/$/, '');
+    var histResp = UrlFetchApp.fetch(baseUrl + '/contagem_observacoes_hist.json', { muteHttpExceptions: true });
+    var histJson = histResp.getResponseCode() === 200 ? JSON.parse(histResp.getContentText() || '{}') : {};
+
+    var optApi = obterOpcoesHttp();
+    optApi.method = "get";
+    delete optApi.payload;
+    var apiResp = UrlFetchApp.fetch(obterEndpointApi('contagem_observacoes_cursista'), optApi);
+    var apiJson = apiResp.getResponseCode() === 200 ? JSON.parse(apiResp.getContentText() || '{}') : {};
+
+    var histEmail = histJson.byEmail || {};
+    var histCanon = histJson.byCanon || {};
+    var histNoPrep = histJson.byNoPrep || {};
+    var tidbEmail = apiJson.byEmail || {};
+    var tidbName = apiJson.byName || {};
+
+    function normCanon(str) {
+      if (!str) return '';
+      return String(str).trim().toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Z0-9\s]/g, ' ').replace(/\s+/g, ' ').trim();
+    }
+    function normNoPrep(str) {
+      return normCanon(str).replace(/\b(DA|DE|DO|DAS|DOS|E)\b/g, ' ').replace(/\s+/g, ' ').trim();
+    }
+
+    var range = aba.getDataRange();
+    var dados = range.getValues();
+    if (dados.length < 2) return;
+
+    var cab = dados[0].map(function(c) { return String(c || '').trim().toLowerCase(); });
+    var colObs = cab.indexOf('observacoes_cursista');
+    if (colObs === -1) {
+      colObs = cab.length;
+      aba.getRange(1, colObs + 1).setValue('observacoes_cursista');
+    }
+
+    var idxEmail = cab.findIndex(function(c) { return c.indexOf('e-mail') !== -1 || c.indexOf('email') !== -1; });
+    var idxNome = cab.findIndex(function(c) { return c.indexOf('nome cursista') !== -1 || c.indexOf('nome do cursista') !== -1 || c === 'cursista' || c === 'nome'; });
+
+    var valores = [];
+    var comObs = 0;
+    for (var i = 1; i < dados.length; i++) {
+      var row = dados[i];
+      var email = idxEmail !== -1 ? String(row[idxEmail] || '').trim().toLowerCase() : '';
+      var nome = idxNome !== -1 ? String(row[idxNome] || '').trim() : '';
+      var cn = normCanon(nome);
+      var np = normNoPrep(nome);
+
+      var hCount = 0;
+      if (email && histEmail[email]) {
+        hCount = histEmail[email];
+      } else if (cn && histCanon[cn]) {
+        hCount = histCanon[cn];
+      } else if (np && histNoPrep[np]) {
+        hCount = histNoPrep[np];
+      }
+
+      var tCount = 0;
+      if (email && tidbEmail[email]) {
+        tCount = tidbEmail[email];
+      } else if (cn && tidbName[cn]) {
+        tCount = tidbName[cn];
+      }
+
+      var total = hCount + tCount;
+      if (total > 0) comObs++;
+      valores.push([total]);
+    }
+
+    aba.getRange(2, colObs + 1, valores.length, 1).setValues(valores);
+    ui.alert(
+      'Contagem Atualizada ✅',
+      'Coluna "observacoes_cursista" preenchida na aba DADOS!\n\n' +
+      '• Linhas processadas: ' + valores.length + '\n' +
+      '• Cursistas com observações (> 0): ' + comObs,
+      ui.ButtonSet.OK
+    );
+  } catch (err) {
+    ui.alert('Erro ao preencher contagem: ' + err.toString());
+  }
 }
 
 

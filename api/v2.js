@@ -130,6 +130,33 @@ export default async function handler(req, res) {
       }
     }
 
+    if (action === 'contagem_observacoes_cursista') {
+      const esperado = process.env.SYNC_TOKEN;
+      if (!esperado || !timingSafeEq(req.headers['x-sync-token'], esperado)) {
+        throw new HttpError(401, 'Token de sincronização inválido.');
+      }
+      const rows = await query(
+        `SELECT LOWER(TRIM(COALESCE(u.email_inst, o.email_cursista, ''))) AS email,
+                UPPER(TRIM(COALESCE(u.nome, o.nome_cursista, ''))) AS nome,
+                COUNT(*) AS total
+         FROM observacao_pratica o
+         LEFT JOIN usuario u ON u.id = o.usuario_id
+         WHERE COALESCE(o.semestre, '') LIKE '%2%' OR COALESCE(o.id_origem, '') LIKE '%2SEM%'
+         GROUP BY email, nome`
+      ).catch(() => []);
+      const byEmail = {};
+      const byName = {};
+      for (const r of rows) {
+        const tot = Number(r.total || 0);
+        if (r.email) byEmail[r.email] = (byEmail[r.email] || 0) + tot;
+        if (r.nome) {
+          const norm = String(r.nome).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Z0-9\s]/g, ' ').replace(/\s+/g, ' ').trim();
+          if (norm) byName[norm] = (byName[norm] || 0) + tot;
+        }
+      }
+      return sendJson(req, res, 200, { status: 'ok', byEmail, byName });
+    }
+
     /* ---------- carga das planilhas (Apps Script) ---------- */
     if (SYNC_ACTIONS[action]) {
       const esperado = process.env.SYNC_TOKEN;
