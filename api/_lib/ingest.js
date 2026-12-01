@@ -339,7 +339,7 @@ export async function ingestCursistas(items, { runId, final }) {
       const lfClean = res.lf || parseInt(String(r.linha_funcional || r['Linha Funcional'] || 1).replace(/\D/g, ''), 10) || 1;
       const codCursista = s(r.cod_cursista) || (cgmClean ? `${cgmClean}_${lfClean}` : `V${res.vinculoId}T${turmaId || 0}`);
 
-      matRows.push([codCursista, res.vinculoId, turmaId, cid, runId || null, s(r.observacoes_cursista)]);
+      matRows.push([codCursista, res.vinculoId, turmaId, cid, runId || null, s(r.observacoes_cursista), s(r.periodo_ini)]);
     }));
   }
 
@@ -347,13 +347,15 @@ export async function ingestCursistas(items, { runId, final }) {
     const MAT_BATCH = 50;
     for (let m = 0; m < matRows.length; m += MAT_BATCH) {
       const slice = matRows.slice(m, m + MAT_BATCH);
-      const placeholders = slice.map(() => "(?,?,?,?,'ATIVA',1,?,?)").join(',');
+      const placeholders = slice.map(() => "(?,?,?,?,'ATIVA',1,?,?,?)").join(',');
       const flatParams = slice.flat();
       await query(
-        `INSERT INTO matricula (cod_cursista, vinculo_id, turma_id, ciclo_id, status, na_base_ativa, sync_run, obs_cursista)
+        `INSERT INTO matricula (cod_cursista, vinculo_id, turma_id, ciclo_id, status, na_base_ativa, sync_run, obs_cursista, periodo_ini)
          VALUES ${placeholders}
          ON DUPLICATE KEY UPDATE na_base_ativa = 1, sync_run = VALUES(sync_run),
-           ciclo_id = COALESCE(VALUES(ciclo_id), ciclo_id), obs_cursista = COALESCE(VALUES(obs_cursista), obs_cursista)`,
+           ciclo_id = COALESCE(VALUES(ciclo_id), ciclo_id),
+           obs_cursista = COALESCE(VALUES(obs_cursista), obs_cursista),
+           periodo_ini = COALESCE(VALUES(periodo_ini), periodo_ini)`,
         flatParams
       );
       ok += slice.length;

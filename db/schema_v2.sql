@@ -121,6 +121,7 @@ CREATE TABLE IF NOT EXISTS matricula (
   na_base_ativa    BOOLEAN NOT NULL DEFAULT FALSE,   -- presente na aba DADOS da última carga
   sync_run         VARCHAR(40) NULL,
   obs_cursista     TEXT NULL,
+  periodo_ini      VARCHAR(40) NULL,
   atualizado_em    TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   UNIQUE KEY uq_matricula_turma (vinculo_id, turma_id),
   INDEX idx_mat_turma_status (turma_id, status),
