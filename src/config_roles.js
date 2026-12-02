@@ -15,7 +15,7 @@ export const SUPERADMINS_TUTOR_INSIGHTS = [
   "mariangela.iurk@escola.pr.gov.br",
   "eliane.bruning@escola.pr.gov.br",
   "elianaprovenci@escola.pr.gov.br",
-  "elianaprovenci@escola.pr.gov.br"
+  "fabio.souza@escola.pr.gov.br"
 ];
 
 export const DEFAULT_ADMINS = [
@@ -23,6 +23,7 @@ export const DEFAULT_ADMINS = [
   "fernanda.ambonatti@escola.pr.gov.br",
   "estagioprobatorio@escola.pr.gov.br", // Adicionando placeholder para testes
   "est.probmatricula@escola.pr.gov.br",
+  "fabio.souza@escola.pr.gov.br",
   "eliane.bruning@escola.pr.gov.br",
   "miweinertcordeiro@escola.pr.gov.br",
   "mariangela.iurk@escola.pr.gov.br",

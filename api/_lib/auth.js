@@ -30,7 +30,8 @@ export const SUPERADMIN_EMAILS_LIST = [
   'elianaprovenci@escola.pr.gov.br',
   'ana.paulados.santos@escola.pr.gov.br',
   'estagioprobatorio@escola.pr.gov.br',
-  'est.probmatricula@escola.pr.gov.br'
+  'est.probmatricula@escola.pr.gov.br',
+  'fabio.souza@escola.pr.gov.br'
 ];
 
 export const ADMIN_EMAILS_LIST = [
