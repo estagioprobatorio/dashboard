@@ -29,14 +29,15 @@ export async function carregarFrequencias() {
 }
 
 /**
- * Resolve os dados de frequência para um cursista específico,
+ * Resolve sincronamente os dados de frequência dentro de uma lista já carregada,
  * considerando CGM, e-mail, nome e desambiguando múltiplas turmas pelo código/letra da turma e formador.
- * Retorna { presencaPct, presencaStr, meetPresente, turmaBi } ou null.
+ * Regras de cor Meets:
+ *  - vermelho: ausente ou < 2h (< 7200s)
+ *  - laranja: >= 2h e < 3h (7200s..10799s)
+ *  - verde: >= 3h (>= 10800s)
  */
-export async function getFrequenciaPorCursista(cursista, turmaInfo = null) {
-  if (!cursista) return null;
-  const lista = await carregarFrequencias();
-  if (!lista.length) return null;
+export function resolverFrequenciaNaLista(lista, cursista, turmaInfo = null) {
+  if (!cursista || !Array.isArray(lista) || !lista.length) return null;
 
   const cgm = String(cursista.cgm || '').replace(/\D/g, '');
   const email = (cursista.email || cursista['e-mail'] || cursista.email_cursista || '').trim().toLowerCase();
@@ -53,7 +54,7 @@ export async function getFrequenciaPorCursista(cursista, turmaInfo = null) {
 
   let escolhido = candidatos[0];
   if (candidatos.length > 1) {
-    const turmaStr = String(turmaInfo?.turma || cursista.turmas || cursista.turma || '').toUpperCase();
+    const turmaStr = String(turmaInfo?.turma || turmaInfo?.turmas || cursista.turmas || cursista.turma || '').toUpperCase();
     const formadorStr = normalizeNameCanonical(turmaInfo?.formador || cursista.nome_formador || cursista.formador || '');
 
     const matchTurma = candidatos.find(f => {
@@ -64,10 +65,26 @@ export async function getFrequenciaPorCursista(cursista, turmaInfo = null) {
     if (matchTurma) escolhido = matchTurma;
   }
 
+  const meetPresente = Boolean(escolhido.m);
+  const meetSegundos = Number(escolhido.ms || 0);
+  let meetCor = 'vermelho';
+  if (meetPresente && meetSegundos >= 10800) {
+    meetCor = 'verde';
+  } else if (meetPresente && meetSegundos >= 7200) {
+    meetCor = 'laranja';
+  }
+
   return {
     presencaPct: escolhido.p,
     presencaStr: escolhido.ps || (escolhido.p !== null ? `${escolhido.p.toFixed(1).replace('.', ',')}%` : '—'),
-    meetPresente: Boolean(escolhido.m),
+    meetPresente,
+    meetSegundos,
+    meetCor,
     turmaBi: escolhido.t || ''
   };
+}
+
+export async function getFrequenciaPorCursista(cursista, turmaInfo = null) {
+  const lista = await carregarFrequencias();
+  return resolverFrequenciaNaLista(lista, cursista, turmaInfo);
 }

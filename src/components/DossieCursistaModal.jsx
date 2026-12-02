@@ -6,7 +6,6 @@ import HistoricoTurmasCursista from './HistoricoTurmasCursista';
 import ExplicacaoAdequacaoAdmin from './ExplicacaoAdequacaoAdmin';
 import ContadorTempoEstagio from './ContadorTempoEstagio';
 import { getObservacoes2024PorCursista } from '../utils/observacoes2024Service';
-import { getFrequenciaPorCursista } from '../utils/frequenciaService';
 import { parseScore, scoreLabel, gerarDiagnosticoCursistaIA, getNivelInfo, normalizeString } from '../utils/aiPedagogicalService';
 import { getFormadorEmail } from '../utils/formadoresUtils';
 
@@ -24,7 +23,6 @@ export default function DossieCursistaModal({
   const [expandedObsId, setExpandedObsId] = useState(null);
   const [obs2024, setObs2024] = useState([]);
   const [loading2024, setLoading2024] = useState(false);
-  const [frequencia, setFrequencia] = useState(null);
 
   const [filtroComponente, setFiltroComponente] = useState('todos');
 
@@ -51,12 +49,9 @@ export default function DossieCursistaModal({
         console.warn('Erro ao carregar histórico 2024:', err);
         if (isMounted) setLoading2024(false);
       });
-      getFrequenciaPorCursista(cursista, turmaInfo).then(freq => {
-        if (isMounted) setFrequencia(freq);
-      }).catch(() => {});
     }
     return () => { isMounted = false; };
-  }, [cursista, turmaInfo]);
+  }, [cursista]);
 
   const getObsTimestamp = (obs) => {
     return parseDateToTimestamp(
@@ -307,44 +302,6 @@ export default function DossieCursistaModal({
             periodoIni={cursista?.periodo_ini || cursista?.data_posse || cursista?.dt_posse || cursista?.inicio_estagio} 
             diasAfastamento={cursista?.dias_afastamento} 
           />
-
-          {/* FREQUÊNCIA DO CURSISTA (GERAL % E MEETS) */}
-          {frequencia && (
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: '1rem' }}>
-              <div style={{ background: '#ffffff', padding: '0.9rem 1rem', borderRadius: '12px', border: '1px solid #e2e8f0', boxShadow: '0 1px 3px rgba(0,0,0,0.05)' }}>
-                <div style={{ fontSize: '0.72rem', fontWeight: 700, color: '#64748b', textTransform: 'uppercase' }}>
-                  Frequência na Formação (%)
-                </div>
-                <div style={{ fontSize: '1.45rem', fontWeight: 800, color: (frequencia.presencaPct ?? 0) >= 75 ? '#15803d' : '#b45309', marginTop: '0.2rem' }}>
-                  {frequencia.presencaStr}
-                </div>
-                {frequencia.turmaBi && (
-                  <div style={{ fontSize: '0.72rem', color: '#64748b', marginTop: '0.15rem' }}>
-                    Turma: {frequencia.turmaBi}
-                  </div>
-                )}
-              </div>
-              <div style={{ background: '#ffffff', padding: '0.9rem 1rem', borderRadius: '12px', border: '1px solid #e2e8f0', boxShadow: '0 1px 3px rgba(0,0,0,0.05)' }}>
-                <div style={{ fontSize: '0.72rem', fontWeight: 700, color: '#64748b', textTransform: 'uppercase' }}>
-                  Frequência nas Meets
-                </div>
-                <div style={{ marginTop: '0.35rem' }}>
-                  <span style={{
-                    display: 'inline-block',
-                    padding: '0.3rem 0.75rem',
-                    borderRadius: '20px',
-                    fontSize: '0.82rem',
-                    fontWeight: 700,
-                    backgroundColor: frequencia.meetPresente ? '#dcfce7' : '#fee2e2',
-                    color: frequencia.meetPresente ? '#15803d' : '#b91c1c',
-                    border: `1px solid ${frequencia.meetPresente ? '#bbf7d0' : '#fecaca'}`
-                  }}>
-                    {frequencia.meetPresente ? '✓ Presente' : '✕ Ausente'}
-                  </span>
-                </div>
-              </div>
-            </div>
-          )}
 
           {/* CARDS DE KPIS */}
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: '1rem' }}>

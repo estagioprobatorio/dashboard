@@ -1,10 +1,11 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { exportToCSV, printReportPDF, printEnsalamentoTurmasPDF } from '../utils/exportUtils';
 import ObservacaoModalDetalhes from './ObservacaoModalDetalhes';
 import DossieCursistaModal from './DossieCursistaModal';
 import observacoesFallback from '../observacoes_fallback.json';
 import { normalizeString } from '../utils/aiPedagogicalService';
 import { getFormadorEmail } from '../utils/formadoresUtils';
+import { carregarFrequencias, resolverFrequenciaNaLista } from '../utils/frequenciaService';
 
 export default function ListaTurmas({ data, observacoes = [], userRole, onNovaObservacao }) {
   const isAdmin = userRole === 'admin';
@@ -23,6 +24,11 @@ export default function ListaTurmas({ data, observacoes = [], userRole, onNovaOb
   // Paginação
   const [currentPage, setCurrentPage] = useState(1);
   const itemsPerPage = 12;
+  const [freqLista, setFreqLista] = useState([]);
+
+  useEffect(() => {
+    carregarFrequencias().then(setFreqLista).catch(() => {});
+  }, []);
 
   // Observações efetivas (com fallback)
   const effectiveObservacoes = useMemo(() => {
@@ -764,6 +770,8 @@ export default function ListaTurmas({ data, observacoes = [], userRole, onNovaOb
                         <th style={{ padding: '0.65rem 0.6rem', width: '100px', textAlign: 'center' }}>CGM</th>
                         <th style={{ padding: '0.65rem 0.8rem', width: '130px' }}>Município</th>
                         <th style={{ padding: '0.65rem 0.8rem', width: '120px', textAlign: 'center' }}>Telefone</th>
+                        <th style={{ padding: '0.65rem 0.6rem', minWidth: '140px', textAlign: 'center' }}>Evento Formativo (a partir de 21/09/2026)</th>
+                        <th style={{ padding: '0.65rem 0.6rem', minWidth: '125px', textAlign: 'center' }}>Meets (21/09/2026)</th>
                         {!isAdmin && (
                           <>
                             <th style={{ padding: '0.65rem 0.6rem', width: '110px', textAlign: 'center' }}>Status Obs.</th>
@@ -776,13 +784,21 @@ export default function ListaTurmas({ data, observacoes = [], userRole, onNovaOb
                     <tbody>
                       {filteredCursistasInModal.length === 0 ? (
                         <tr>
-                          <td colSpan={isAdmin ? 6 : 9} style={{ textAlign: 'center', padding: '1.5rem', color: 'var(--color-text-muted)' }}>
+                          <td colSpan={isAdmin ? 8 : 11} style={{ textAlign: 'center', padding: '1.5rem', color: 'var(--color-text-muted)' }}>
                             Nenhum cursista encontrado.
                           </td>
                         </tr>
                       ) : (
                         filteredCursistasInModal.map((c, idx) => {
                           const obs = !isAdmin ? getObsForCursista(c) : null;
+                          const freq = resolverFrequenciaNaLista(freqLista, c, selectedTurma);
+                          const meetColors = freq ? (
+                            freq.meetCor === 'verde'
+                              ? { bg: '#dcfce7', color: '#15803d', border: '#bbf7d0' }
+                              : freq.meetCor === 'laranja'
+                                ? { bg: '#ffedd5', color: '#c2410c', border: '#fdba74' }
+                                : { bg: '#fee2e2', color: '#b91c1c', border: '#fecaca' }
+                          ) : null;
                           const hasPratica = obs && obs.link_gravacao_pratica;
                           const hasFeedback = obs && obs.link_gravacao_feedback;
                           const hasPlanejamento = obs && (obs.link_planejamento || obs.link_pdp);
@@ -805,6 +821,27 @@ export default function ListaTurmas({ data, observacoes = [], userRole, onNovaOb
                               <td style={{ padding: '0.6rem 0.6rem', color: 'var(--color-text-muted)', textAlign: 'center', whiteSpace: 'nowrap' }}>{c.cgm || '-'}</td>
                               <td style={{ padding: '0.6rem 0.8rem', color: 'var(--color-text-muted)' }}>{c.municipios || '-'}</td>
                               <td style={{ padding: '0.6rem 0.8rem', textAlign: 'center', color: 'var(--color-text-muted)' }}>{c.telefone || '-'}</td>
+                              <td style={{ padding: '0.6rem 0.6rem', textAlign: 'center', fontWeight: 700, color: freq ? ((freq.presencaPct ?? 0) >= 75 ? '#15803d' : '#c2410c') : '#94a3b8' }}>
+                                {freq ? freq.presencaStr : '—'}
+                              </td>
+                              <td style={{ padding: '0.6rem 0.6rem', textAlign: 'center', whiteSpace: 'nowrap' }}>
+                                {freq ? (
+                                  <span style={{
+                                    display: 'inline-block',
+                                    backgroundColor: meetColors.bg,
+                                    color: meetColors.color,
+                                    border: `1px solid ${meetColors.border}`,
+                                    padding: '0.2rem 0.55rem',
+                                    borderRadius: '999px',
+                                    fontSize: '0.72rem',
+                                    fontWeight: 800
+                                  }}>
+                                    {freq.meetPresente ? '✓ Presente' : '✕ Ausente'}
+                                  </span>
+                                ) : (
+                                  <span style={{ color: '#94a3b8' }}>—</span>
+                                )}
+                              </td>
                               {!isAdmin && (
                                 <>
                                   <td style={{ padding: '0.6rem 0.6rem', textAlign: 'center' }}>

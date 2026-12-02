@@ -1,15 +1,21 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { exportToCSV, printReportPDF } from '../utils/exportUtils';
 import ObservacaoModalDetalhes from './ObservacaoModalDetalhes';
 import DossieCursistaModal from './DossieCursistaModal';
 import observacoesFallback from '../observacoes_fallback.json';
 import { normalizeString } from '../utils/aiPedagogicalService';
 import { getFormadorEmail } from '../utils/formadoresUtils';
+import { carregarFrequencias, resolverFrequenciaNaLista } from '../utils/frequenciaService';
 
 export default function TurmaModal({ turmaName, data, onClose, observacoes = null, onSaveObservacao = null }) {
   const [cursistaSearch, setCursistaSearch] = useState('');
   const [selectedObs, setSelectedObs] = useState(null);
   const [selectedCursistaDossie, setSelectedCursistaDossie] = useState(null);
+  const [freqLista, setFreqLista] = useState([]);
+
+  useEffect(() => {
+    carregarFrequencias().then(setFreqLista).catch(() => {});
+  }, []);
 
   const turmaInfo = useMemo(() => {
     if (!turmaName || !data) return null;
@@ -361,6 +367,8 @@ export default function TurmaModal({ turmaName, data, onClose, observacoes = nul
                     <th style={{ padding: '0.65rem 0.8rem', minWidth: '170px' }}>E-mail</th>
                     <th style={{ padding: '0.65rem 0.6rem', width: '90px', textAlign: 'center' }}>CGM</th>
                     <th style={{ padding: '0.65rem 0.8rem', width: '110px' }}>Município</th>
+                    <th style={{ padding: '0.65rem 0.6rem', minWidth: '140px', textAlign: 'center' }}>Evento Formativo (a partir de 21/09/2026)</th>
+                    <th style={{ padding: '0.65rem 0.6rem', minWidth: '125px', textAlign: 'center' }}>Meets (21/09/2026)</th>
                     <th style={{ padding: '0.65rem 0.6rem', textAlign: 'center', width: '105px' }}>Status Obs.</th>
                     <th style={{ padding: '0.65rem 0.6rem', textAlign: 'center', minWidth: '220px' }}>Gravações & Links</th>
                     <th style={{ padding: '0.65rem 0.6rem', textAlign: 'center', width: '55px' }}>Ver</th>
@@ -369,13 +377,21 @@ export default function TurmaModal({ turmaName, data, onClose, observacoes = nul
                 <tbody>
                   {filteredCursistas.length === 0 ? (
                     <tr>
-                      <td colSpan="8" style={{ textAlign: 'center', padding: '1.5rem', color: 'var(--color-text-muted)' }}>
+                      <td colSpan="10" style={{ textAlign: 'center', padding: '1.5rem', color: 'var(--color-text-muted)' }}>
                         Nenhum cursista encontrado.
                       </td>
                     </tr>
                   ) : (
                     filteredCursistas.map((c, idx) => {
                       const obs = getObsForCursista(c);
+                      const freq = resolverFrequenciaNaLista(freqLista, c, turmaInfo);
+                      const meetColors = freq ? (
+                        freq.meetCor === 'verde'
+                          ? { bg: '#dcfce7', color: '#15803d', border: '#bbf7d0' }
+                          : freq.meetCor === 'laranja'
+                            ? { bg: '#ffedd5', color: '#c2410c', border: '#fdba74' }
+                            : { bg: '#fee2e2', color: '#b91c1c', border: '#fecaca' }
+                      ) : null;
                       const isRealizada = obs && (obs.is_realizada || String(obs.observacao_realizada || '').toLowerCase().includes('sim'));
                       const hasPratica = obs && obs.link_gravacao_pratica;
                       const hasFeedback = obs && obs.link_gravacao_feedback;
@@ -420,6 +436,27 @@ export default function TurmaModal({ turmaName, data, onClose, observacoes = nul
                           </td>
                           <td style={{ padding: '0.6rem 0.6rem', color: 'var(--color-text-muted)', textAlign: 'center', whiteSpace: 'nowrap' }}>{c.cgm || '-'}</td>
                           <td style={{ padding: '0.6rem 0.8rem', color: 'var(--color-text-muted)' }}>{c.municipios || '-'}</td>
+                          <td style={{ padding: '0.6rem 0.6rem', textAlign: 'center', fontWeight: 700, color: freq ? ((freq.presencaPct ?? 0) >= 75 ? '#15803d' : '#c2410c') : '#94a3b8' }}>
+                            {freq ? freq.presencaStr : '—'}
+                          </td>
+                          <td style={{ padding: '0.6rem 0.6rem', textAlign: 'center', whiteSpace: 'nowrap' }}>
+                            {freq ? (
+                              <span style={{
+                                display: 'inline-block',
+                                backgroundColor: meetColors.bg,
+                                color: meetColors.color,
+                                border: `1px solid ${meetColors.border}`,
+                                padding: '0.2rem 0.55rem',
+                                borderRadius: '999px',
+                                fontSize: '0.72rem',
+                                fontWeight: 800
+                              }}>
+                                {freq.meetPresente ? '✓ Presente' : '✕ Ausente'}
+                              </span>
+                            ) : (
+                              <span style={{ color: '#94a3b8' }}>—</span>
+                            )}
+                          </td>
                           <td style={{ padding: '0.6rem 0.6rem', textAlign: 'center', whiteSpace: 'nowrap' }}>
                             {isRealizada ? (
                               <span style={{
