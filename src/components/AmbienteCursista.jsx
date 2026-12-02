@@ -8,6 +8,7 @@ import RadarCompetenciasCursista from './RadarCompetenciasCursista';
 import IntencaoMatricula2027, { calcularEvolucaoCursista2027 } from './IntencaoMatricula2027';
 import { formatDatePtBr } from '../utils/dateUtils';
 import { getObservacoes2024PorCursista } from '../utils/observacoes2024Service';
+import { getFrequenciaPorCursista } from '../utils/frequenciaService';
 import { gerarDiagnosticoCursistaIA, parseScore, scoreLabel, getNivelInfo, normalizeString } from '../utils/aiPedagogicalService';
 import { calcularMedalhaCursista } from '../utils/gamificacaoService';
 
@@ -21,6 +22,7 @@ export default function AmbienteCursista({ userEmail, records, observacoes = [],
   const [deferredPrompt, setDeferredPrompt] = useState(null);
   const [obs2024, setObs2024] = useState([]);
   const [rubricaModal, setRubricaModal] = useState(null);
+  const [frequenciaMap, setFrequenciaMap] = useState({});
 
   useEffect(() => {
     setActiveSubTab(subTab);
@@ -145,6 +147,17 @@ export default function AmbienteCursista({ userEmail, records, observacoes = [],
         .catch(err => {
           console.warn('Erro ao carregar histórico 2024 do cursista:', err);
         });
+
+      Promise.all(cursistaRecords.map(async (rec) => {
+        const key = `${rec.turmas || rec.turma || ''}_${rec.linha_funcional || 1}`;
+        const freq = await getFrequenciaPorCursista(rec).catch(() => null);
+        return [key, freq];
+      })).then(entries => {
+        if (!isMounted) return;
+        const mapObj = {};
+        entries.forEach(([k, v]) => { if (v) mapObj[k] = v; });
+        setFrequenciaMap(mapObj);
+      });
     }
     return () => { isMounted = false; };
   }, [cursistaRecords]);
@@ -679,6 +692,29 @@ export default function AmbienteCursista({ userEmail, records, observacoes = [],
                   const hFim = sH(cursistaRecord.horario_fim);
                   return (hIni && hFim) ? `(${hIni} - ${hFim})` : (hIni ? `(${hIni})` : '');
                 })()}</div>
+                {(() => {
+                  const freqKey = `${cursistaRecord.turmas || cursistaRecord.turma || ''}_${cursistaRecord.linha_funcional || 1}`;
+                  const freq = frequenciaMap[freqKey];
+                  if (!freq) return null;
+                  return (
+                    <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', marginTop: '0.3rem' }}>
+                      <span style={{
+                        fontSize: '0.75rem', fontWeight: 700, padding: '0.18rem 0.55rem', borderRadius: '6px',
+                        backgroundColor: (freq.presencaPct ?? 0) >= 75 ? '#dcfce7' : '#fef3c7',
+                        color: (freq.presencaPct ?? 0) >= 75 ? '#15803d' : '#b45309'
+                      }}>
+                        📊 Frequência: {freq.presencaStr}
+                      </span>
+                      <span style={{
+                        fontSize: '0.75rem', fontWeight: 700, padding: '0.18rem 0.55rem', borderRadius: '6px',
+                        backgroundColor: freq.meetPresente ? '#dcfce7' : '#fee2e2',
+                        color: freq.meetPresente ? '#15803d' : '#b91c1c'
+                      }}>
+                        {freq.meetPresente ? '🎥 Meet: Presente' : '🎥 Meet: Ausente'}
+                      </span>
+                    </div>
+                  );
+                })()}
               </div>
 
               <div style={{ display: 'flex', gap: '0.5rem' }}>
